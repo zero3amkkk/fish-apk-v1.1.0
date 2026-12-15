@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'FishBuddy_v1.1.0.zip'
+      - 'FishBuddy_v1.1.0_Fgcpt.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -24,9 +24,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f FishBuddy_v1.1.0.zip
-          unzip -tq FishBuddy_v1.1.0.zip
-          unzip -Z1 FishBuddy_v1.1.0.zip | grep -qx 'FishBuddy/app/build.gradle.kts'
+          test -f FishBuddy_v1.1.0_Fgcpt.zip
+          unzip -tq FishBuddy_v1.1.0_Fgcpt.zip
+          unzip -Z1 FishBuddy_v1.1.0_Fgcpt.zip | grep -qx 'FishBuddy/app/build.gradle.kts'
           echo "ZIP validation successful."
 
       - name: Extract project
@@ -34,15 +34,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fishbuddy-source"
-          unzip -q FishBuddy_v1.1.0.zip -d "$RUNNER_TEMP/fishbuddy-source"
-
+          unzip -q FishBuddy_v1.1.0_Fgcpt.zip -d "$RUNNER_TEMP/fishbuddy-source"
           PROJECT_DIR="$RUNNER_TEMP/fishbuddy-source/FishBuddy"
-
           test -f "$PROJECT_DIR/settings.gradle.kts"
           test -f "$PROJECT_DIR/build.gradle.kts"
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Java 17
@@ -55,18 +52,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-
           test -x "$SDKMANAGER"
-
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-
           yes | "$SDKMANAGER" --licenses >/dev/null || true
-
           "$SDKMANAGER" --install \
             "platforms;android-36" \
             "build-tools;36.0.0" \
@@ -98,14 +90,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-
           test -f "$APK"
           unzip -tq "$APK"
           unzip -Z1 "$APK" | grep -qx 'classes.dex'
           unzip -Z1 "$APK" | grep -qx 'AndroidManifest.xml'
-
           echo "APK_PATH=$APK" >> "$GITHUB_ENV"
           echo "APK verification successful."
 
