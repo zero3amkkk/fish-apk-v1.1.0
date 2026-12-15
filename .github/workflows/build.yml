@@ -1,0 +1,128 @@
+
+name: FishBuddy v1.1.0 Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'FishBuddy_v1.1.0.zip'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and Test APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f FishBuddy_v1.1.0.zip
+          unzip -tq FishBuddy_v1.1.0.zip
+          unzip -Z1 FishBuddy_v1.1.0.zip | grep -qx 'FishBuddy/app/build.gradle.kts'
+          echo "ZIP validation successful."
+
+      - name: Extract project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fishbuddy-source"
+          unzip -q FishBuddy_v1.1.0.zip -d "$RUNNER_TEMP/fishbuddy-source"
+
+          PROJECT_DIR="$RUNNER_TEMP/fishbuddy-source/FishBuddy"
+
+          test -f "$PROJECT_DIR/settings.gradle.kts"
+          test -f "$PROJECT_DIR/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Check project configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'compileSdk = 36' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'minSdk = 30' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'versionCode = 2' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'versionName = "1.1.0"' "$PROJECT_DIR/app/build.gradle.kts"
+          echo "Project configuration verified."
+
+      - name: Build Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          gradle --no-daemon --stacktrace clean assembleDebug
+
+      - name: Verify APK
+        id: verify_apk
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+
+          test -f "$APK"
+          unzip -tq "$APK"
+          unzip -Z1 "$APK" | grep -qx 'classes.dex'
+          unzip -Z1 "$APK" | grep -qx 'AndroidManifest.xml'
+
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          echo "APK verification successful."
+
+      - name: Upload APK
+        if: always() && steps.verify_apk.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FishBuddy-v1.1.0-debug-APK
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Run Unit Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          gradle --no-daemon --stacktrace testDebugUnitTest
+
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FishBuddy-v1.1.0-test-reports
+          path: ${{ env.PROJECT_DIR }}/app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 14
